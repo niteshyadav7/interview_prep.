@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Polling Demo (Short vs Long)</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    h1 { margin-bottom: 10px; }
+    button { margin: 5px; padding: 6px 12px; cursor: pointer; }
+    ul { margin-top: 10px; padding: 0; list-style: none; }
+    li { background: #f1f1f1; margin: 5px 0; padding: 8px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+  <h1>📩 Polling Demo</h1>
+
+  <!-- Send Message -->
+  <input id="msgInput" placeholder="Type message..." />
+  <button onclick="sendMessage()">Send</button>
+  <br /><br />
+
+  <!-- Poll Controls -->
+  <h2>Short Polling</h2>
+  <button onclick="startShortPolling()">▶ Start Short Polling</button>
+  <button onclick="stopShortPolling()">⏹ Stop Short Polling</button>
+
+  <h2>Long Polling</h2>
+  <button onclick="startLongPolling()">▶ Start Long Polling</button>
+  <button onclick="stopLongPolling()">⏹ Stop Long Polling</button>
+
+  <!-- Display Messages -->
+  <h2>Messages</h2>
+  <ul id="messages"></ul>
+
+  <script>
+    const API_URL = "http://localhost:3000";
+    let shortPollingTimeout = null;
+    let longPollingActive = false;
+
+    // Send message to backend
+    async function sendMessage() {
+      const msg = document.getElementById("msgInput").value;
+      if (!msg) return;
+      await fetch(`${API_URL}/send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: msg }),
+      });
+      document.getElementById("msgInput").value = "";
+    }
+
+    // ---------------- SHORT POLLING ----------------
+    async function shortPollServer() {
+      try {
+        const res = await fetch(`${API_URL}/poll`);
+        const data = await res.json();
+
+        if (data.newMessages.length > 0) {
+          data.newMessages.forEach((msg) => {
+            const li = document.createElement("li");
+            li.textContent = "🕑 [Short] " + msg;
+            document.getElementById("messages").appendChild(li);
+          });
+        }
+      } catch (err) {
+        console.error("Short polling error:", err);
+      }
+
+      shortPollingTimeout = setTimeout(shortPollServer, 3000);
+    }
+
+    function startShortPolling() {
+      if (!shortPollingTimeout) {
+        shortPollServer();
+        console.log("▶ Short polling started");
+      }
+    }
+
+    function stopShortPolling() {
+      if (shortPollingTimeout) {
+        clearTimeout(shortPollingTimeout);
+        shortPollingTimeout = null;
+        console.log("⏹ Short polling stopped");
+      }
+    }
+
+    // ---------------- LONG POLLING ----------------
+    async function longPollServer() {
+      try {
+        const res = await fetch(`${API_URL}/long-poll`);
+        const data = await res.json();
+
+        if (data.newMessages.length > 0) {
+          data.newMessages.forEach((msg) => {
+            const li = document.createElement("li");
+            li.textContent = "⚡ [Long] " + msg;
+            document.getElementById("messages").appendChild(li);
+          });
+        }
+      } catch (err) {
+        console.error("Long polling error:", err);
+      }
+
+      if (longPollingActive) {
+        longPollServer(); // reconnect immediately
+      }
+    }
+
+    function startLongPolling() {
+      if (!longPollingActive) {
+        longPollingActive = true;
+        longPollServer();
+        console.log("▶ Long polling started");
+      }
+    }
+
+    function stopLongPolling() {
+      longPollingActive = false;
+      console.log("⏹ Long polling stopped");
+    }
+  </script>
+</body>
+</html>
